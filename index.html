@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>3D Конструктор Игр — Редактор + Gemini AI</title>
+  <title>3D Конструктор Игр — Редактор и Игра</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; user-select: none; }
@@ -14,22 +15,27 @@
       font-family: 'Inter', sans-serif;
     }
     #viewport-container { position: relative; width: 100%; height: 100%; flex: 1; overflow: hidden; }
-    canvas { display: block; width: 100%; height: 100%; outline: none; }
-    #css3d-container {
+    #webgl-layer, #css3d-layer {
       position: absolute; inset: 0; width: 100%; height: 100%;
-      pointer-events: none; overflow: hidden;
     }
+    #css3d-layer { pointer-events: none; z-index: 5; }
+    #webgl-layer { z-index: 1; }
+    canvas { display: block; width: 100%; height: 100%; outline: none; }
     .webframe-el {
-      pointer-events: auto;
-      background: #0f172a;
-      border: 2px solid #38bdf8;
-      border-radius: 6px;
+      background: #0b0f19;
+      border: 4px solid #334155;
+      border-radius: 8px;
       overflow: hidden;
-      box-shadow: 0 0 24px rgba(56, 189, 248, 0.25);
+      pointer-events: auto;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.45);
     }
-    .webframe-el iframe {
-      width: 100%; height: 100%; border: 0; background: #fff;
+    .webframe-el iframe,
+    .webframe-el video,
+    .webframe-el img {
+      width: 100%; height: 100%; border: 0; background: #000;
+      object-fit: contain; pointer-events: auto;
     }
+    .webframe-el iframe { background: #fff; }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: #1a1d24; }
     ::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
@@ -48,14 +54,8 @@
     input[type="number"]:focus, input[type="text"]:focus, select:focus, textarea:focus {
       border-color: #3b82f6;
     }
-    input[type="range"] {
-      accent-color: #3b82f6;
-      width: 100%;
-    }
-    .panel-glass {
-      background: rgba(24, 27, 34, 0.96);
-      border-color: #2b313d;
-    }
+    input[type="range"] { accent-color: #3b82f6; width: 100%; }
+    .panel-glass { background: rgba(24, 27, 34, 0.96); border-color: #2b313d; }
     .tool-btn { transition: all 0.15s ease; }
     .tool-btn:hover { background: #2d3442; color: #fff; }
     .tool-btn.active { background: #2563eb; color: #fff; border-color: #3b82f6; }
@@ -88,25 +88,12 @@
         <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
         ЗАПУСК (Игра)
       </button>
-      <button id="btn-editor" class="hidden px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow transition">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path stroke-linecap="round" stroke-linejoin="round" d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-        РЕДАКТОР (Esc)
-      </button>
     </div>
 
     <div id="editor-tools" class="flex items-center gap-1 bg-gray-900/70 p-1 rounded-lg border border-gray-700/80">
-      <button id="tool-translate" class="tool-btn active px-2.5 py-1 rounded text-xs font-medium flex items-center gap-1" title="Перемещение (G)">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg>
-        <span class="hidden md:inline">Двигать</span>
-      </button>
-      <button id="tool-rotate" class="tool-btn px-2.5 py-1 rounded text-xs font-medium flex items-center gap-1" title="Вращение (R)">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-        <span class="hidden md:inline">Вращать</span>
-      </button>
-      <button id="tool-scale" class="tool-btn px-2.5 py-1 rounded text-xs font-medium flex items-center gap-1" title="Масштаб (S)">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
-        <span class="hidden md:inline">Размер</span>
-      </button>
+      <button id="tool-translate" class="tool-btn active px-2.5 py-1 rounded text-xs font-medium" title="Перемещение (G)">Двигать</button>
+      <button id="tool-rotate" class="tool-btn px-2.5 py-1 rounded text-xs font-medium" title="Вращение (R)">Вращать</button>
+      <button id="tool-scale" class="tool-btn px-2.5 py-1 rounded text-xs font-medium" title="Масштаб (S)">Размер</button>
       <div class="w-px h-4 bg-gray-700 mx-1"></div>
       <button id="tool-snap" class="tool-btn px-2 py-1 rounded text-xs font-medium flex items-center gap-1" title="Привязка к сетке">
         <span id="snap-indicator" class="w-2 h-2 rounded-full bg-gray-500"></span>
@@ -117,25 +104,19 @@
     </div>
 
     <div id="scene-actions" class="flex items-center gap-1.5">
-      <button id="btn-save" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium flex items-center gap-1.5 transition" title="Сохранить сцену и текстуры в файл .json">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-        <span class="hidden sm:inline">Сохранить</span>
-      </button>
-      <label class="px-2.5 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer transition" title="Загрузить проект .json">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        <span class="hidden sm:inline">Загрузить</span>
+      <button id="btn-save" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition">Сохранить</button>
+      <label class="px-2.5 py-1.5 rounded-lg bg-gray-700 hover:bg-gray-600 text-white text-xs font-medium cursor-pointer transition">
+        Загрузить
         <input id="input-load-scene" type="file" accept=".json" class="hidden" />
       </label>
-      <button id="btn-clear" class="px-2.5 py-1.5 rounded-lg bg-gray-800 hover:bg-red-900/70 border border-gray-700 text-gray-300 hover:text-red-200 text-xs font-medium transition" title="Очистить сцену">
-        Новая
-      </button>
+      <button id="btn-clear" class="px-2.5 py-1.5 rounded-lg bg-gray-800 hover:bg-red-900/70 border border-gray-700 text-gray-300 hover:text-red-200 text-xs font-medium transition">Новая</button>
     </div>
   </header>
 
   <!-- MAIN WORKSPACE -->
   <div class="flex flex-1 overflow-hidden relative">
 
-    <!-- LEFT PANEL: OBJECT PALETTE -->
+    <!-- LEFT PANEL -->
     <aside id="left-panel" class="w-56 panel-glass border-r flex flex-col shrink-0 overflow-y-auto z-20">
       <div class="p-3 border-b border-gray-800">
         <h2 class="text-xs font-bold uppercase tracking-wider text-gray-400">Объекты и Постройки</h2>
@@ -186,7 +167,7 @@
             <button data-add="light" class="add-btn flex items-center gap-2 px-2.5 py-2 rounded-lg bg-yellow-900/30 hover:bg-yellow-800/50 border border-yellow-700/50 text-left">
               💡 Источник света
             </button>
-            <button data-add="webframe" class="add-btn flex items-center gap-2 px-2.5 py-2 rounded-lg bg-cyan-900/40 hover:bg-cyan-800/60 border border-cyan-700/50 text-left">
+            <button data-add="webframe" class="add-btn flex items-center gap-2 px-2.5 py-2 rounded-lg bg-cyan-900/40 hover:bg-cyan-800/60 border border-cyan-600/50 text-left text-cyan-200 font-medium">
               🌐 Веб-фрейм (Экран)
             </button>
           </div>
@@ -195,53 +176,23 @@
         <div class="pt-2 border-t border-gray-800">
           <p class="text-[11px] font-semibold text-gray-500 uppercase mb-1.5 px-1">Загрузить свою модель</p>
           <label class="flex items-center justify-center gap-2 px-2.5 py-2.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 border border-blue-500/40 text-blue-200 cursor-pointer transition font-medium">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
             Импорт .GLB / .OBJ
             <input id="input-import-model" type="file" accept=".glb,.gltf,.obj" class="hidden" />
           </label>
-          <p class="text-[10px] text-gray-500 mt-1 px-1">Любые 3D-объекты с вашего ПК.</p>
         </div>
       </div>
     </aside>
 
     <!-- 3D VIEWPORT -->
     <main id="viewport-container">
-      <div id="editor-hint" class="absolute bottom-3 left-3 bg-black/60 backdrop-blur px-3 py-1.5 rounded-lg text-[11px] text-gray-300 pointer-events-none border border-white/10 z-10">
+      <div id="webgl-layer"></div>
+      <div id="css3d-layer"></div>
+
+      <div id="editor-hint" class="absolute bottom-3 left-3 z-20 bg-black/60 backdrop-blur px-3 py-1.5 rounded-lg text-[11px] text-gray-300 pointer-events-none border border-white/10">
         ЛКМ — выбрать · ПКМ — крутить камеру · Колесо — зум · G/R/S — инструменты · Del — удалить
       </div>
 
-      <!-- PLAY MODE HUD -->
-      <div id="play-hud" class="hidden absolute inset-0 pointer-events-none z-20">
-        <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
-          <div id="crosshair" class="w-2.5 h-2.5 rounded-full border-2 border-white/80 bg-white/30 shadow transition-transform duration-150"></div>
-        </div>
-        <div id="interact-prompt" class="hidden absolute top-[56%] left-1/2 -translate-x-1/2 bg-black/80 border border-white/20 px-4 py-1.5 rounded-full text-xs font-semibold text-white shadow-lg">
-          [Клик ЛКМ] Взаимодействовать
-        </div>
-        <div class="absolute top-4 right-4 bg-black/65 backdrop-blur border border-white/15 px-3.5 py-2 rounded-xl text-xs font-medium text-white flex items-center gap-2">
-          <span>📦 Собрано предметов:</span>
-          <span id="score-counter" class="text-emerald-400 font-bold text-sm">0</span>
-        </div>
-        <div class="absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/65 backdrop-blur border border-white/15 px-4 py-2 rounded-xl text-xs text-gray-200 flex items-center gap-3 shadow-lg">
-          <span><b>WASD</b> — ходить</span>
-          <span><b>Shift</b> — бег</span>
-          <span><b>Пробел</b> — прыжок</span>
-          <span><b>Мышь</b> — обзор и клик</span>
-          <span><b>Esc</b> — редактор</span>
-        </div>
-        <div id="game-message-box" class="hidden absolute bottom-20 left-1/2 -translate-x-1/2 max-w-md w-[90%] bg-gray-900/95 border border-blue-500/50 rounded-2xl p-4 shadow-2xl pointer-events-auto">
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <h4 id="game-message-title" class="text-xs font-bold uppercase tracking-wider text-blue-400 mb-1">Сообщение</h4>
-              <p id="game-message-text" class="text-sm text-gray-100 leading-relaxed"></p>
-            </div>
-            <button id="btn-close-msg" class="text-gray-400 hover:text-white text-lg leading-none px-1">&times;</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Toast Notification -->
-      <div id="toast" class="hidden absolute top-4 left-1/2 -translate-x-1/2 z-50 bg-gray-900/95 border border-gray-600 text-white text-xs font-medium px-4 py-2 rounded-xl shadow-2xl pointer-events-none transition-opacity"></div>
+      <div id="toast" class="hidden absolute top-4 left-1/2 -translate-x-1/2 z-50 bg-gray-900/95 border border-gray-600 text-white text-xs font-medium px-4 py-2 rounded-xl shadow-2xl pointer-events-none"></div>
     </main>
 
     <!-- RIGHT PANEL: INSPECTOR -->
@@ -253,7 +204,7 @@
 
       <div id="inspector-empty" class="p-5 text-center text-xs text-gray-500 my-auto">
         <p class="mb-2 text-2xl opacity-40">🧊</p>
-        Кликните на любой объект в 3D-сцене, чтобы изменить его размер, проём, цвет, текстуру или взаимодействие.
+        Кликните на любой объект в 3D-сцене, чтобы изменить его размер, поворот, проём, цвет, текстуру или ссылку.
       </div>
 
       <div id="inspector-content" class="hidden p-3 space-y-4 text-xs">
@@ -290,38 +241,41 @@
           </div>
         </div>
 
-        <div id="cutout-section" class="hidden border-t border-gray-800 pt-3 bg-amber-950/20 -mx-3 px-3 pb-3">
-          <p class="text-[11px] font-bold text-amber-400 uppercase mb-2">Настройка проёма</p>
-          <div class="space-y-2">
-            <div>
-              <div class="flex justify-between text-[10px] text-gray-300"><span>Ширина проёма</span><span id="val-hole-w">1.6</span></div>
-              <input id="insp-hole-w" type="range" min="0.6" max="5.4" step="0.1" />
-            </div>
-            <div>
-              <div class="flex justify-between text-[10px] text-gray-300"><span>Высота проёма</span><span id="val-hole-h">2.4</span></div>
-              <input id="insp-hole-h" type="range" min="0.8" max="3.2" step="0.1" />
-            </div>
-            <div>
-              <div class="flex justify-between text-[10px] text-gray-300"><span>Смещение влево/вправо</span><span id="val-hole-x">0.0</span></div>
-              <input id="insp-hole-x" type="range" min="-2.2" max="2.2" step="0.1" />
-            </div>
-          </div>
-        </div>
-
+        <!-- WebFrame Section -->
         <div id="webframe-section" class="hidden border-t border-gray-800 pt-3 bg-cyan-950/20 -mx-3 px-3 pb-3 space-y-2">
-          <p class="text-[11px] font-bold text-cyan-400 uppercase">Веб-фрейм (Ссылка)</p>
+          <p class="text-[11px] font-bold text-cyan-400 uppercase">Веб-фрейм (Ссылка / Поток)</p>
           <div>
-            <label class="text-[10px] text-gray-300 block mb-1">URL (ссылка)</label>
-            <input id="insp-frame-url" type="text" placeholder="https://example.com" />
+            <label class="text-[10px] text-gray-300 block mb-1">URL (сайт, YouTube, .mp4, .m3u8, .m3u, фото)</label>
+            <input id="insp-frame-url" type="text" placeholder="https://..." />
           </div>
           <button id="btn-apply-frame-url" class="w-full py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-medium transition">
             Применить ссылку
           </button>
           <p class="text-[10px] text-gray-400 leading-tight">
-            Некоторые сайты запрещают встраивание (X-Frame-Options). Если экран белый — используйте сайты с поддержкой iframe.
+            В игре нажмите <b>E</b>, чтобы освободить курсор и управлять мышкой внутри фрейма.
           </p>
         </div>
 
+        <!-- Cutout Builder -->
+        <div id="cutout-section" class="hidden border-t border-gray-800 pt-3 bg-amber-950/20 -mx-3 px-3 pb-3">
+          <p class="text-[11px] font-bold text-amber-400 uppercase mb-2">Настройка проёма</p>
+          <div class="space-y-2">
+            <div>
+              <div class="flex justify-between text-[10px] text-gray-300"><span>Ширина проёма</span><span id="val-hole-w">1.8</span></div>
+              <input id="insp-hole-w" type="range" min="0.6" max="8" step="0.1" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[10px] text-gray-300"><span>Высота проёма</span><span id="val-hole-h">2.6</span></div>
+              <input id="insp-hole-h" type="range" min="0.8" max="6" step="0.1" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[10px] text-gray-300"><span>Смещение влево/вправо</span><span id="val-hole-x">0.0</span></div>
+              <input id="insp-hole-x" type="range" min="-4" max="4" step="0.1" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Material & Texture -->
         <div id="material-section" class="border-t border-gray-800 pt-3 space-y-2.5">
           <p class="text-[11px] font-semibold text-gray-400 uppercase">Цвет и Текстура</p>
           <div class="flex items-center justify-between gap-2">
@@ -352,6 +306,7 @@
           </div>
         </div>
 
+        <!-- Physics & Logic -->
         <div class="border-t border-gray-800 pt-3 space-y-2">
           <p class="text-[11px] font-semibold text-gray-400 uppercase">Логика и Физика</p>
           <label class="flex items-center gap-2 cursor-pointer">
@@ -362,15 +317,14 @@
             <input id="insp-interactive" type="checkbox" class="rounded accent-blue-500" />
             <span>Интерактивный (клик мышкой)</span>
           </label>
-
-          <div id="interaction-details" class="space-y-1.5 pl-1 pt-1">
+          <div class="space-y-1.5 pl-1 pt-1">
             <select id="insp-action">
               <option value="none">Без действия</option>
               <option value="door">Открыть / Закрыть (Дверь)</option>
               <option value="message">Показать сообщение</option>
               <option value="collect">Подобрать предмет (+1)</option>
             </select>
-            <textarea id="insp-message" rows="2" placeholder="Текст при клике в игре..."></textarea>
+            <textarea id="insp-message" rows="2" placeholder="Текст при клике..."></textarea>
           </div>
         </div>
 
@@ -382,20 +336,18 @@
     </aside>
   </div>
 
-  <!-- MAIN APP SCRIPT -->
+  <!-- MAIN SCRIPT -->
   <script type="module">
-    window.addEventListener('error', (ev) => {
-      console.error('Ошибка скрипта:', ev.message || 'неизвестно');
-    });
-
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { TransformControls } from 'three/addons/controls/TransformControls.js';
+    import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
-    import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
 
     const container = document.getElementById('viewport-container');
+    const webglLayer = document.getElementById('webgl-layer');
+    const css3dLayer = document.getElementById('css3d-layer');
     const toastEl = document.getElementById('toast');
     let toastTimer = null;
 
@@ -407,14 +359,15 @@
       toastTimer = setTimeout(() => toastEl.classList.add('hidden'), duration);
     }
 
-    // Scene, Camera, Renderer
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x161920);
     scene.fog = new THREE.Fog(0x161920, 40, 120);
 
+    const cssScene = new THREE.Scene();
+
     const camera = new THREE.PerspectiveCamera(
       65,
-      Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
+      container.clientWidth / Math.max(1, container.clientHeight),
       0.1,
       250
     );
@@ -422,17 +375,14 @@
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight));
+    renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    container.appendChild(renderer.domElement);
+    webglLayer.appendChild(renderer.domElement);
 
-    // CSS3D overlay renderer for interactive 3D web frames
     const cssRenderer = new CSS3DRenderer();
-    cssRenderer.setSize(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight));
-    cssRenderer.domElement.id = 'css3d-container';
-    container.appendChild(cssRenderer.domElement);
-    const cssScene = new THREE.Scene();
+    cssRenderer.setSize(container.clientWidth, container.clientHeight);
+    css3dLayer.appendChild(cssRenderer.domElement);
 
     const ambientLight = new THREE.HemisphereLight(0xdbeafe, 0x334155, 0.9);
     scene.add(ambientLight);
@@ -461,9 +411,10 @@
     let mode = 'editor';
     let sceneObjects = [];
     let selectedEntry = null;
-    let collectedCount = 0;
     let nextId = 1;
     let snapEnabled = false;
+    let solidBoxesDirty = true;
+    let cachedSolidBoxes = [];
 
     const TYPE_LABELS = {
       wall: 'Стена', doorway: 'Стена с проёмом', window: 'Стена с окном',
@@ -472,6 +423,8 @@
       item: 'Ящик / Предмет', light: 'Источник света', webframe: 'Веб-фрейм (Экран)',
       custom: '3D Модель'
     };
+
+    const CSS_SCALE_FACTOR = 0.0025; // 700px * 0.0025 = 1.75m, 1020px * 0.0025 = 2.55m (размер двери)
 
     function createMaterial(data) {
       const mat = new THREE.MeshStandardMaterial({
@@ -491,6 +444,144 @@
       return mat;
     }
 
+    function destroyHls(wrap) {
+      if (wrap && wrap._hls) {
+        try { wrap._hls.destroy(); } catch {}
+        wrap._hls = null;
+      }
+    }
+
+    function attachHlsStream(video, streamUrl, wrap) {
+      if (window.Hls && window.Hls.isSupported()) {
+        const hls = new window.Hls({ enableWorker: true, lowLatencyMode: true });
+        hls.loadSource(streamUrl);
+        hls.attachMedia(video);
+        hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+          video.play().catch(() => {});
+        });
+        wrap._hls = hls;
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = streamUrl;
+        video.play().catch(() => {});
+      }
+    }
+
+    async function resolveM3uUrl(url) {
+      const res = await fetch(url);
+      const text = await res.text();
+      const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const firstStream = lines.find((l) => !l.startsWith('#') && /^https?:\/\//i.test(l));
+      return firstStream || url;
+    }
+
+    function populateFrameContent(wrap, rawUrl) {
+      destroyHls(wrap);
+      wrap.innerHTML = '';
+      const url = (rawUrl || '').trim();
+      if (!url) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'color:#94a3b8;display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:28px;text-align:center;padding:24px;';
+        empty.textContent = 'Введите ссылку в инспекторе';
+        wrap.appendChild(empty);
+        return;
+      }
+
+      // Direct image formats
+      if (/\.(jpe?g|png|gif|webp|bmp|svg)(\?.*)?$/i.test(url)) {
+        const img = document.createElement('img');
+        img.src = url;
+        img.alt = 'WebFrame Image';
+        wrap.appendChild(img);
+        return;
+      }
+
+      // HLS .m3u8 stream
+      if (/\.m3u8(\?.*)?$/i.test(url)) {
+        const video = document.createElement('video');
+        video.controls = true;
+        video.playsInline = true;
+        video.autoplay = true;
+        wrap.appendChild(video);
+        attachHlsStream(video, url, wrap);
+        return;
+      }
+
+      // .m3u playlist -> extract first stream URL
+      if (/\.m3u(\?.*)?$/i.test(url)) {
+        const video = document.createElement('video');
+        video.controls = true;
+        video.playsInline = true;
+        video.autoplay = true;
+        wrap.appendChild(video);
+        resolveM3uUrl(url)
+          .then((streamUrl) => {
+            if (/\.m3u8(\?.*)?$/i.test(streamUrl)) {
+              attachHlsStream(video, streamUrl, wrap);
+            } else {
+              video.src = streamUrl;
+              video.play().catch(() => {});
+            }
+          })
+          .catch(() => {
+            wrap.innerHTML = '<div style="color:#f87171;display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:22px;padding:20px;text-align:center;">Не удалось загрузить .m3u (возможно CORS)</div>';
+          });
+        return;
+      }
+
+      // Direct video formats
+      if (/\.(mp4|webm|ogg|mov|m4v)(\?.*)?$/i.test(url)) {
+        const video = document.createElement('video');
+        video.src = url;
+        video.controls = true;
+        video.playsInline = true;
+        video.autoplay = true;
+        wrap.appendChild(video);
+        return;
+      }
+
+      // YouTube -> embed URL
+      let finalUrl = url;
+      const ytMatch = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{6,})/);
+      if (ytMatch) {
+        finalUrl = `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=0&rel=0&modestbranding=1`;
+      }
+
+      const iframe = document.createElement('iframe');
+      iframe.src = finalUrl;
+      iframe.setAttribute('allowfullscreen', '');
+      iframe.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write');
+      iframe.setAttribute('referrerpolicy', 'no-referrer-when-downgrade');
+      wrap.appendChild(iframe);
+    }
+
+    function createCssFrameObject(data) {
+      const wrap = document.createElement('div');
+      wrap.className = 'webframe-el';
+      wrap.style.width = '700px';
+      wrap.style.height = '1020px';
+      wrap.style.opacity = String(data.opacity ?? 1);
+      populateFrameContent(wrap, data.url || 'https://example.com');
+
+      const cssObj = new CSS3DObject(wrap);
+      cssObj.userData.wrap = wrap;
+      cssScene.add(cssObj);
+      return cssObj;
+    }
+
+    function syncCssFrameTransform(entry) {
+      if (!entry || !entry.cssObj) return;
+      entry.cssObj.position.copy(entry.obj.position);
+      entry.cssObj.position.y += 1.275 * entry.obj.scale.y;
+      entry.cssObj.rotation.copy(entry.obj.rotation);
+      entry.cssObj.scale.set(
+        entry.obj.scale.x * CSS_SCALE_FACTOR,
+        entry.obj.scale.y * CSS_SCALE_FACTOR,
+        entry.obj.scale.z * CSS_SCALE_FACTOR
+      );
+      const wrap = entry.cssObj.userData.wrap;
+      if (wrap) wrap.style.opacity = String(entry.data.opacity ?? 1);
+    }
+
     function buildEntryMesh(data) {
       const group = new THREE.Group();
       const mat = createMaterial(data);
@@ -504,7 +595,9 @@
       };
 
       switch (data.type) {
-        case 'wall': addPart(new THREE.BoxGeometry(6, 3.6, 0.35), 0, 1.8, 0); break;
+        case 'wall':
+          addPart(new THREE.BoxGeometry(6, 3.6, 0.35), 0, 1.8, 0);
+          break;
         case 'doorway': {
           const w = 6, h = 3.6, th = 0.35;
           const hw = Math.min(data.holeW ?? 1.8, w - 0.6);
@@ -530,19 +623,40 @@
           if (h - sill - hh > 0.05) addPart(new THREE.BoxGeometry(hw, h - sill - hh, th), hx, sill + hh + (h - sill - hh) / 2, 0);
           break;
         }
-        case 'floor': addPart(new THREE.BoxGeometry(10, 0.3, 10), 0, 0, 0); break;
-        case 'ramp': { const r = addPart(new THREE.BoxGeometry(3, 0.3, 5), 0, 1.0, 0); r.rotation.x = -0.38; break; }
-        case 'cylinder': addPart(new THREE.CylinderGeometry(0.5, 0.5, 4, 24), 0, 0, 0); break;
-        case 'sphere': addPart(new THREE.SphereGeometry(0.8, 24, 24), 0, 0, 0); break;
-        case 'pyramid': addPart(new THREE.ConeGeometry(1, 2, 4), 0, 1, 0); break;
-        case 'arch': {
+        case 'floor':
+          addPart(new THREE.BoxGeometry(10, 0.3, 10), 0, 0, 0);
+          break;
+        case 'ramp': {
+          const ramp = addPart(new THREE.BoxGeometry(3, 0.3, 5), 0, 1.0, 0);
+          ramp.rotation.x = -0.38;
+          break;
+        }
+        case 'cylinder':
+          addPart(new THREE.CylinderGeometry(0.5, 0.5, 4, 24), 0, 0, 0);
+          break;
+        case 'sphere':
+          addPart(new THREE.SphereGeometry(0.8, 24, 24), 0, 0, 0);
+          break;
+        case 'pyramid':
+          addPart(new THREE.ConeGeometry(1, 2, 4), 0, 1, 0);
+          break;
+        case 'arch':
           addPart(new THREE.BoxGeometry(0.6, 3.2, 0.6), -1.4, 1.6, 0);
           addPart(new THREE.BoxGeometry(0.6, 3.2, 0.6), 1.4, 1.6, 0);
           addPart(new THREE.BoxGeometry(3.4, 0.6, 0.6), 0, 3.3, 0);
           break;
+        case 'door':
+          addPart(new THREE.BoxGeometry(1.75, 2.55, 0.14), 0.875, 1.275, 0);
+          break;
+        case 'item':
+          addPart(new THREE.BoxGeometry(0.9, 0.9, 0.9), 0, 0, 0);
+          break;
+        case 'webframe': {
+          // Размер как у двери (1.75 x 2.55), непрозрачный по умолчанию
+          const frameMat = createMaterial({ ...data, color: data.color || '#1e293b' });
+          addPart(new THREE.BoxGeometry(1.82, 2.62, 0.08), 0, 1.275, -0.05, frameMat);
+          break;
         }
-        case 'door': addPart(new THREE.BoxGeometry(1.75, 2.55, 0.14), 0.875, 1.275, 0); break;
-        case 'item': addPart(new THREE.BoxGeometry(0.9, 0.9, 0.9), 0, 0, 0); break;
         case 'light': {
           const bulb = new THREE.Mesh(
             new THREE.SphereGeometry(0.25, 12, 12),
@@ -552,107 +666,101 @@
           group.add(new THREE.PointLight(data.color || '#fde68a', 18, 20));
           break;
         }
-        case 'webframe': {
-          // Backing frame mesh matching door dimensions (1.75 x 2.55) by default
-          const frameMat = new THREE.MeshStandardMaterial({
-            color: new THREE.Color(data.color || '#0ea5e9'),
-            roughness: data.roughness ?? 0.4,
-            metalness: 0.25,
-            transparent: (data.opacity ?? 1) < 1,
-            opacity: data.opacity ?? 1
-          });
-          addPart(new THREE.BoxGeometry(1.75, 2.55, 0.14), 0, 1.275, -0.08, frameMat);
-          break;
-        }
-        default: addPart(new THREE.BoxGeometry(1.5, 1.5, 1.5), 0, 0.75, 0);
+        default:
+          addPart(new THREE.BoxGeometry(1.5, 1.5, 1.5), 0, 0.75, 0);
       }
       return group;
     }
 
-    function createCssFrameObject(data) {
-      const wrap = document.createElement('div');
-      wrap.className = 'webframe-el';
-      wrap.style.width = '700px';
-      wrap.style.height = '1020px';
-      wrap.style.opacity = String(data.opacity ?? 1);
-
-      const iframe = document.createElement('iframe');
-      iframe.src = data.url || 'https://example.com';
-      iframe.setAttribute('allowfullscreen', '');
-      iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
-      wrap.appendChild(iframe);
-
-      const cssObj = new CSS3DObject(wrap);
-      cssObj.userData.iframe = iframe;
-      cssObj.userData.wrap = wrap;
-      cssScene.add(cssObj);
-      return cssObj;
-    }
-
-    function syncCssFrameTransform(entry) {
-      if (!entry || !entry.cssObj) return;
-      entry.obj.updateMatrixWorld(true);
-      const worldPos = new THREE.Vector3();
-      const worldQuat = new THREE.Quaternion();
-      const worldScale = new THREE.Vector3();
-      entry.obj.matrixWorld.decompose(worldPos, worldQuat, worldScale);
-
-      // Offset slightly forward along local Z so iframe sits cleanly in front of backing plate
-      const localOffset = new THREE.Vector3(0, 1.275 * worldScale.y, 0.02 * worldScale.z);
-      localOffset.applyQuaternion(worldQuat);
-      entry.cssObj.position.copy(worldPos).add(localOffset);
-      entry.cssObj.quaternion.copy(worldQuat);
-      // 700x1020px -> 1.75x2.55 world units (door size) at scale 1
-      entry.cssObj.scale.set(
-        (1.75 / 700) * worldScale.x,
-        (2.55 / 1020) * worldScale.y,
-        worldScale.z
-      );
-      if (entry.cssObj.userData.wrap) {
-        entry.cssObj.userData.wrap.style.opacity = String(entry.data.opacity ?? 1);
-      }
-      entry.cssObj.visible = entry.obj.visible;
-    }
-
     function tagEntry(obj, entryId) {
-      obj.traverse((child) => { if (child.isMesh) child.userData.entryId = entryId; });
+      obj.traverse((child) => {
+        if (child.isMesh) child.userData.entryId = entryId;
+      });
     }
 
-    function rebuildEntryGeometry(entry) {
-      if (!entry || entry.data.type === 'custom') return;
-      const oldPos = entry.obj.position.clone();
-      const oldRot = entry.obj.rotation.clone();
-      const oldScale = entry.obj.scale.clone();
-      const wasSelected = selectedEntry && selectedEntry.id === entry.id;
-      if (wasSelected) transformControls.detach();
-      scene.remove(entry.obj);
+    function addObjectOfType(type, overrides = {}) {
+      const id = overrides.id || `obj_${nextId++}`;
+      const data = {
+        id,
+        type,
+        name: overrides.name || TYPE_LABELS[type] || type,
+        pos: overrides.pos || [0, type === 'cube' || type === 'item' ? 0.5 : 0, 0],
+        rot: overrides.rot || [0, 0, 0],
+        scale: overrides.scale || [1, 1, 1],
+        color: overrides.color || (type === 'webframe' ? '#1e293b' : '#cbd5e1'),
+        roughness: overrides.roughness ?? 0.7,
+        opacity: overrides.opacity ?? 1,
+        tileX: overrides.tileX ?? 1,
+        tileY: overrides.tileY ?? 1,
+        textureDataUrl: overrides.textureDataUrl || null,
+        url: overrides.url || (type === 'webframe' ? 'https://example.com' : ''),
+        solid: overrides.solid ?? (type !== 'light' && type !== 'item'),
+        interactive: overrides.interactive ?? (type === 'door' || type === 'item'),
+        action: overrides.action || (type === 'door' ? 'door' : (type === 'item' ? 'message' : 'none')),
+        message: overrides.message || '',
+        holeW: overrides.holeW ?? (type === 'window' ? 2.4 : 1.8),
+        holeH: overrides.holeH ?? (type === 'window' ? 1.6 : 2.6),
+        holeX: overrides.holeX ?? 0,
+      };
 
+      const obj = buildEntryMesh(data);
+      obj.position.set(...data.pos);
+      obj.rotation.set(
+        THREE.MathUtils.degToRad(data.rot[0]),
+        THREE.MathUtils.degToRad(data.rot[1]),
+        THREE.MathUtils.degToRad(data.rot[2])
+      );
+      obj.scale.set(...data.scale);
+      tagEntry(obj, id);
+      scene.add(obj);
+
+      let cssObj = null;
+      if (type === 'webframe') {
+        cssObj = createCssFrameObject(data);
+      }
+
+      const entry = {
+        id, data, obj, cssObj,
+        collected: false, doorOpen: false, baseRotY: obj.rotation.y,
+      };
+      if (cssObj) syncCssFrameTransform(entry);
+      sceneObjects.push(entry);
+      solidBoxesDirty = true;
+      updateObjCount();
+      selectEntry(entry);
+      return entry;
+    }
+
+    function rebuildEntryMesh(entry) {
+      scene.remove(entry.obj);
       const newObj = buildEntryMesh(entry.data);
-      newObj.position.copy(oldPos);
-      newObj.rotation.copy(oldRot);
-      newObj.scale.copy(oldScale);
+      newObj.position.copy(entry.obj.position);
+      newObj.rotation.copy(entry.obj.rotation);
+      newObj.scale.copy(entry.obj.scale);
       tagEntry(newObj, entry.id);
       scene.add(newObj);
       entry.obj = newObj;
-      if (wasSelected && mode === 'editor') transformControls.attach(entry.obj);
+      if (selectedEntry === entry && mode === 'editor') transformControls.attach(entry.obj);
+      if (entry.cssObj) syncCssFrameTransform(entry);
+      solidBoxesDirty = true;
     }
 
-    function updateEntryMaterial(entry) {
-      if (!entry) return;
-      if (entry.data.type === 'light') {
+    function applyMaterialToEntry(entry) {
+      const d = entry.data;
+      if (d.type === 'light') {
         entry.obj.traverse((c) => {
-          if (c.isMesh && c.material && c.material.color) c.material.color.set(entry.data.color || '#fde68a');
-          if (c.isPointLight) c.color.set(entry.data.color || '#fde68a');
+          if (c.isMesh && c.material?.color) c.material.color.set(d.color);
+          if (c.isPointLight) c.color.set(d.color);
         });
         return;
       }
-      const newMat = createMaterial(entry.data);
+      const mat = createMaterial(d);
       entry.obj.traverse((c) => {
-        if (c.isMesh) c.material = newMat;
+        if (c.isMesh) {
+          c.material = mat;
+        }
       });
-      if (entry.cssObj && entry.cssObj.userData.wrap) {
-        entry.cssObj.userData.wrap.style.opacity = String(entry.data.opacity ?? 1);
-      }
+      if (entry.cssObj) syncCssFrameTransform(entry);
     }
 
     function updateObjCount() {
@@ -714,77 +822,15 @@
         cutoutSection.classList.add('hidden');
       }
 
-      const webframeSection = document.getElementById('webframe-section');
+      const wfSection = document.getElementById('webframe-section');
       if (d.type === 'webframe') {
-        webframeSection.classList.remove('hidden');
-        document.getElementById('insp-frame-url').value = d.url || 'https://example.com';
+        wfSection.classList.remove('hidden');
+        document.getElementById('insp-frame-url').value = d.url || '';
       } else {
-        webframeSection.classList.add('hidden');
+        wfSection.classList.add('hidden');
       }
     }
 
-    function addObjectOfType(type, overrides = {}) {
-      const id = overrides.id || `obj_${nextId++}`;
-      const data = {
-        id,
-        type,
-        name: overrides.name || TYPE_LABELS[type] || type,
-        pos: overrides.pos || [0, type === 'cube' || type === 'item' ? 0.5 : 0, 0],
-        rot: overrides.rot || [0, 0, 0],
-        scale: overrides.scale || [1, 1, 1],
-        color: overrides.color || (type === 'webframe' ? '#0ea5e9' : '#cbd5e1'),
-        roughness: overrides.roughness ?? (type === 'webframe' ? 0.4 : 0.7),
-        opacity: overrides.opacity ?? 1,
-        tileX: overrides.tileX ?? 1,
-        tileY: overrides.tileY ?? 1,
-        textureDataUrl: overrides.textureDataUrl || null,
-        solid: overrides.solid ?? (type !== 'light' && type !== 'item'),
-        interactive: overrides.interactive ?? (type === 'door' || type === 'item'),
-        action: overrides.action || (type === 'door' ? 'door' : (type === 'item' ? 'message' : 'none')),
-        message: overrides.message || '',
-        holeW: overrides.holeW ?? (type === 'window' ? 2.4 : 1.8),
-        holeH: overrides.holeH ?? (type === 'window' ? 1.6 : 2.6),
-        holeX: overrides.holeX ?? 0,
-        url: overrides.url || (type === 'webframe' ? 'https://example.com' : ''),
-      };
-
-      const obj = buildEntryMesh(data);
-      obj.position.set(...data.pos);
-      obj.rotation.set(
-        THREE.MathUtils.degToRad(data.rot[0]),
-        THREE.MathUtils.degToRad(data.rot[1]),
-        THREE.MathUtils.degToRad(data.rot[2])
-      );
-      obj.scale.set(...data.scale);
-      tagEntry(obj, id);
-      scene.add(obj);
-
-      const cssObj = type === 'webframe' ? createCssFrameObject(data) : null;
-
-      const entry = {
-        id,
-        data,
-        obj,
-        cssObj,
-        collected: false,
-        doorOpen: false,
-        baseRotY: obj.rotation.y,
-      };
-      if (cssObj) syncCssFrameTransform(entry);
-      sceneObjects.push(entry);
-      updateObjCount();
-      selectEntry(entry);
-      return entry;
-    }
-
-    document.getElementById('insp-message').addEventListener('input', (e) => {
-      if (!selectedEntry) return;
-      selectedEntry.data.message = e.target.value;
-    });
-
-    // ========================
-    // EDITOR CONTROLS & INSPECTOR WIRING
-    // ========================
     function setTransformMode(m) {
       transformControls.setMode(m);
       document.getElementById('tool-translate').classList.toggle('active', m === 'translate');
@@ -807,6 +853,21 @@
       showToast('Объект дублирован');
     }
 
+    function deleteSelected() {
+      if (!selectedEntry) return;
+      transformControls.detach();
+      scene.remove(selectedEntry.obj);
+      if (selectedEntry.cssObj) {
+        destroyHls(selectedEntry.cssObj.userData.wrap);
+        cssScene.remove(selectedEntry.cssObj);
+      }
+      sceneObjects = sceneObjects.filter((e) => e.id !== selectedEntry.id);
+      solidBoxesDirty = true;
+      selectEntry(null);
+      updateObjCount();
+      showToast('Объект удалён');
+    }
+
     transformControls.addEventListener('objectChange', () => {
       if (!selectedEntry) return;
       const o = selectedEntry.obj;
@@ -818,9 +879,12 @@
       ];
       selectedEntry.data.scale = [o.scale.x, o.scale.y, o.scale.z];
       selectedEntry.baseRotY = o.rotation.y;
+      if (selectedEntry.cssObj) syncCssFrameTransform(selectedEntry);
+      solidBoxesDirty = true;
       syncInspectorFromEntry(selectedEntry);
     });
 
+    // Toolbar listeners
     document.getElementById('tool-translate').addEventListener('click', () => setTransformMode('translate'));
     document.getElementById('tool-rotate').addEventListener('click', () => setTransformMode('rotate'));
     document.getElementById('tool-scale').addEventListener('click', () => setTransformMode('scale'));
@@ -837,6 +901,7 @@
         : 'w-2 h-2 rounded-full bg-gray-500';
     });
 
+    // Palette buttons
     document.querySelectorAll('.add-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const type = btn.getAttribute('data-add');
@@ -845,6 +910,145 @@
       });
     });
 
+    // Inspector listeners
+    const bindNum = (id, fn) => {
+      document.getElementById(id).addEventListener('input', (e) => {
+        if (!selectedEntry) return;
+        const v = parseFloat(e.target.value);
+        if (Number.isNaN(v)) return;
+        fn(selectedEntry, v);
+        if (selectedEntry.cssObj) syncCssFrameTransform(selectedEntry);
+        solidBoxesDirty = true;
+      });
+    };
+    document.getElementById('insp-name').addEventListener('input', (e) => {
+      if (selectedEntry) selectedEntry.data.name = e.target.value;
+    });
+    bindNum('insp-pos-x', (en, v) => { en.obj.position.x = v; en.data.pos[0] = v; });
+    bindNum('insp-pos-y', (en, v) => { en.obj.position.y = v; en.data.pos[1] = v; });
+    bindNum('insp-pos-z', (en, v) => { en.obj.position.z = v; en.data.pos[2] = v; });
+    bindNum('insp-rot-x', (en, v) => { en.obj.rotation.x = THREE.MathUtils.degToRad(v); en.data.rot[0] = v; });
+    bindNum('insp-rot-y', (en, v) => { en.obj.rotation.y = THREE.MathUtils.degToRad(v); en.data.rot[1] = v; en.baseRotY = en.obj.rotation.y; });
+    bindNum('insp-rot-z', (en, v) => { en.obj.rotation.z = THREE.MathUtils.degToRad(v); en.data.rot[2] = v; });
+    bindNum('insp-scl-x', (en, v) => { en.obj.scale.x = Math.max(0.1, v); en.data.scale[0] = en.obj.scale.x; });
+    bindNum('insp-scl-y', (en, v) => { en.obj.scale.y = Math.max(0.1, v); en.data.scale[1] = en.obj.scale.y; });
+    bindNum('insp-scl-z', (en, v) => { en.obj.scale.z = Math.max(0.1, v); en.data.scale[2] = en.obj.scale.z; });
+
+    ['hole-w', 'hole-h', 'hole-x'].forEach((k) => {
+      document.getElementById('insp-' + k).addEventListener('input', (e) => {
+        if (!selectedEntry) return;
+        const v = parseFloat(e.target.value);
+        document.getElementById('val-' + k).textContent = v;
+        if (k === 'hole-w') selectedEntry.data.holeW = v;
+        if (k === 'hole-h') selectedEntry.data.holeH = v;
+        if (k === 'hole-x') selectedEntry.data.holeX = v;
+        rebuildEntryMesh(selectedEntry);
+      });
+    });
+
+    document.getElementById('insp-color').addEventListener('input', (e) => {
+      if (!selectedEntry) return;
+      selectedEntry.data.color = e.target.value;
+      applyMaterialToEntry(selectedEntry);
+    });
+    document.getElementById('insp-rough').addEventListener('input', (e) => {
+      if (!selectedEntry) return;
+      const v = parseFloat(e.target.value);
+      selectedEntry.data.roughness = v;
+      document.getElementById('val-rough').textContent = v;
+      applyMaterialToEntry(selectedEntry);
+    });
+    document.getElementById('insp-opacity').addEventListener('input', (e) => {
+      if (!selectedEntry) return;
+      const v = parseFloat(e.target.value);
+      selectedEntry.data.opacity = v;
+      document.getElementById('val-opacity').textContent = v;
+      applyMaterialToEntry(selectedEntry);
+    });
+    document.getElementById('insp-tile-x').addEventListener('input', (e) => {
+      if (!selectedEntry) return;
+      selectedEntry.data.tileX = Math.max(0.1, parseFloat(e.target.value) || 1);
+      applyMaterialToEntry(selectedEntry);
+    });
+    document.getElementById('insp-tile-y').addEventListener('input', (e) => {
+      if (!selectedEntry) return;
+      selectedEntry.data.tileY = Math.max(0.1, parseFloat(e.target.value) || 1);
+      applyMaterialToEntry(selectedEntry);
+    });
+    document.getElementById('insp-texture-file').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !selectedEntry) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        selectedEntry.data.textureDataUrl = reader.result;
+        applyMaterialToEntry(selectedEntry);
+      };
+      reader.readAsDataURL(file);
+    });
+    document.getElementById('btn-clear-texture').addEventListener('click', () => {
+      if (!selectedEntry) return;
+      selectedEntry.data.textureDataUrl = null;
+      applyMaterialToEntry(selectedEntry);
+    });
+    document.getElementById('insp-solid').addEventListener('change', (e) => {
+      if (selectedEntry) { selectedEntry.data.solid = e.target.checked; solidBoxesDirty = true; }
+    });
+    document.getElementById('insp-interactive').addEventListener('change', (e) => {
+      if (selectedEntry) selectedEntry.data.interactive = e.target.checked;
+    });
+    document.getElementById('insp-action').addEventListener('change', (e) => {
+      if (selectedEntry) selectedEntry.data.action = e.target.value;
+    });
+    document.getElementById('insp-message').addEventListener('input', (e) => {
+      if (selectedEntry) selectedEntry.data.message = e.target.value;
+    });
+
+    // Web-frame URL apply
+    function applySelectedFrameUrl() {
+      if (!selectedEntry || selectedEntry.data.type !== 'webframe') return;
+      let rawUrl = document.getElementById('insp-frame-url').value.trim();
+      if (rawUrl && !/^(https?:\/\/|blob:|data:)/i.test(rawUrl)) rawUrl = 'https://' + rawUrl;
+      selectedEntry.data.url = rawUrl;
+      if (selectedEntry.cssObj && selectedEntry.cssObj.userData.wrap) {
+        populateFrameContent(selectedEntry.cssObj.userData.wrap, rawUrl);
+      }
+      showToast('Ссылка фрейма обновлена');
+    }
+    document.getElementById('btn-apply-frame-url').addEventListener('click', applySelectedFrameUrl);
+    document.getElementById('insp-frame-url').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') applySelectedFrameUrl();
+    });
+
+    // Import .GLB / .OBJ
+    const gltfLoader = new GLTFLoader();
+    const objLoader = new OBJLoader();
+    document.getElementById('input-import-model').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const ext = file.name.split('.').pop().toLowerCase();
+      const onLoad = (model) => {
+        const id = `obj_${nextId++}`;
+        const data = {
+          id, type: 'custom', name: file.name, pos: [0, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1],
+          color: '#cbd5e1', roughness: 0.7, opacity: 1, tileX: 1, tileY: 1, textureDataUrl: null,
+          solid: true, interactive: false, action: 'none', message: ''
+        };
+        tagEntry(model, id);
+        scene.add(model);
+        const entry = { id, data, obj: model, cssObj: null, collected: false, doorOpen: false, baseRotY: 0 };
+        sceneObjects.push(entry);
+        solidBoxesDirty = true;
+        updateObjCount();
+        selectEntry(entry);
+        URL.revokeObjectURL(url);
+        showToast(`Импортировано: ${file.name}`);
+      };
+      if (ext === 'obj') objLoader.load(url, onLoad);
+      else gltfLoader.load(url, (gltf) => onLoad(gltf.scene));
+    });
+
+    // Raycast click selection
     renderer.domElement.addEventListener('pointerdown', (e) => {
       if (mode === 'play') {
         if (e.button === 0) handlePlayClick();
@@ -859,106 +1063,11 @@
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects(sceneObjects.map((en) => en.obj), true);
       if (hits.length > 0) {
-        const id = hits[0].object.userData.entryId;
-        const found = sceneObjects.find((en) => en.id === id);
+        const found = sceneObjects.find((en) => en.id === hits[0].object.userData.entryId);
         if (found) selectEntry(found);
       } else {
         selectEntry(null);
       }
-    });
-
-    // Inspector inputs -> 3D object
-    document.getElementById('insp-name').addEventListener('input', (e) => {
-      if (selectedEntry) selectedEntry.data.name = e.target.value;
-    });
-    ['x', 'y', 'z'].forEach((axis, i) => {
-      document.getElementById(`insp-pos-${axis}`).addEventListener('input', (e) => {
-        if (!selectedEntry) return;
-        const val = parseFloat(e.target.value) || 0;
-        selectedEntry.obj.position[axis] = val;
-        selectedEntry.data.pos[i] = val;
-      });
-      document.getElementById(`insp-rot-${axis}`).addEventListener('input', (e) => {
-        if (!selectedEntry) return;
-        const deg = parseFloat(e.target.value) || 0;
-        selectedEntry.obj.rotation[axis] = THREE.MathUtils.degToRad(deg);
-        selectedEntry.data.rot[i] = deg;
-        if (axis === 'y') selectedEntry.baseRotY = selectedEntry.obj.rotation.y;
-      });
-      document.getElementById(`insp-scl-${axis}`).addEventListener('input', (e) => {
-        if (!selectedEntry) return;
-        const val = Math.max(0.1, parseFloat(e.target.value) || 0.1);
-        selectedEntry.obj.scale[axis] = val;
-        selectedEntry.data.scale[i] = val;
-      });
-    });
-
-    ['w', 'h', 'x'].forEach((k) => {
-      document.getElementById(`insp-hole-${k}`).addEventListener('input', (e) => {
-        if (!selectedEntry) return;
-        const val = parseFloat(e.target.value);
-        document.getElementById(`val-hole-${k}`).textContent = val;
-        if (k === 'w') selectedEntry.data.holeW = val;
-        if (k === 'h') selectedEntry.data.holeH = val;
-        if (k === 'x') selectedEntry.data.holeX = val;
-        rebuildEntryGeometry(selectedEntry);
-      });
-    });
-
-    document.getElementById('insp-color').addEventListener('input', (e) => {
-      if (!selectedEntry) return;
-      selectedEntry.data.color = e.target.value;
-      updateEntryMaterial(selectedEntry);
-    });
-    document.getElementById('insp-rough').addEventListener('input', (e) => {
-      if (!selectedEntry) return;
-      const val = parseFloat(e.target.value);
-      selectedEntry.data.roughness = val;
-      document.getElementById('val-rough').textContent = val;
-      updateEntryMaterial(selectedEntry);
-    });
-    document.getElementById('insp-opacity').addEventListener('input', (e) => {
-      if (!selectedEntry) return;
-      const val = parseFloat(e.target.value);
-      selectedEntry.data.opacity = val;
-      document.getElementById('val-opacity').textContent = val;
-      updateEntryMaterial(selectedEntry);
-    });
-    document.getElementById('insp-tile-x').addEventListener('input', (e) => {
-      if (!selectedEntry) return;
-      selectedEntry.data.tileX = Math.max(0.1, parseFloat(e.target.value) || 1);
-      updateEntryMaterial(selectedEntry);
-    });
-    document.getElementById('insp-tile-y').addEventListener('input', (e) => {
-      if (!selectedEntry) return;
-      selectedEntry.data.tileY = Math.max(0.1, parseFloat(e.target.value) || 1);
-      updateEntryMaterial(selectedEntry);
-    });
-    document.getElementById('insp-texture-file').addEventListener('change', (e) => {
-      const file = e.target.files?.[0];
-      if (!file || !selectedEntry) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        selectedEntry.data.textureDataUrl = reader.result;
-        updateEntryMaterial(selectedEntry);
-        showToast('Текстура загружена');
-      };
-      reader.readAsDataURL(file);
-    });
-    document.getElementById('btn-clear-texture').addEventListener('click', () => {
-      if (!selectedEntry) return;
-      selectedEntry.data.textureDataUrl = null;
-      updateEntryMaterial(selectedEntry);
-      showToast('Текстура удалена');
-    });
-    document.getElementById('insp-solid').addEventListener('change', (e) => {
-      if (selectedEntry) selectedEntry.data.solid = e.target.checked;
-    });
-    document.getElementById('insp-interactive').addEventListener('change', (e) => {
-      if (selectedEntry) selectedEntry.data.interactive = e.target.checked;
-    });
-    document.getElementById('insp-action').addEventListener('change', (e) => {
-      if (selectedEntry) selectedEntry.data.action = e.target.value;
     });
 
     // Save / Load / Clear
@@ -980,7 +1089,7 @@
       a.download = 'my_3d_scene.json';
       a.click();
       URL.revokeObjectURL(url);
-      showToast('Сцена сохранена в .json');
+      showToast('Сцена сохранена');
     });
 
     document.getElementById('input-load-scene').addEventListener('change', (e) => {
@@ -990,12 +1099,7 @@
       reader.onload = () => {
         try {
           const arr = JSON.parse(reader.result);
-          sceneObjects.forEach((en) => {
-            scene.remove(en.obj);
-            if (en.cssObj) cssScene.remove(en.cssObj);
-          });
-          sceneObjects = [];
-          selectEntry(null);
+          clearSceneObjects();
           arr.forEach((item) => addObjectOfType(item.type, item));
           showToast('Сцена загружена');
         } catch {
@@ -1005,27 +1109,43 @@
       reader.readAsText(file);
     });
 
-    document.getElementById('btn-clear').addEventListener('click', () => {
+    function clearSceneObjects() {
       sceneObjects.forEach((en) => {
         scene.remove(en.obj);
-        if (en.cssObj) cssScene.remove(en.cssObj);
+        if (en.cssObj) {
+          destroyHls(en.cssObj.userData.wrap);
+          cssScene.remove(en.cssObj);
+        }
       });
       sceneObjects = [];
+      solidBoxesDirty = true;
       selectEntry(null);
       updateObjCount();
+    }
+
+    document.getElementById('btn-clear').addEventListener('click', () => {
+      clearSceneObjects();
       showToast('Сцена очищена');
     });
 
-    // Player & Play Mode
-    const player = { pos: new THREE.Vector3(0, 0, 5), velY: 0, yaw: 0, pitch: 0, eyeHeight: 1.65, grounded: false, radius: 0.42, height: 1.75 };
-    const keys = {};
-    const clearKeys = () => {
-      for (const k in keys) delete keys[k];
+    // ========================
+    // CLEAN FIRST-PERSON PLAY MODE
+    // ========================
+    const player = {
+      pos: new THREE.Vector3(0, 0.2, 5),
+      velY: 0,
+      yaw: 0,
+      pitch: 0,
+      eyeHeight: 1.65,
+      grounded: false,
+      radius: 0.42,
+      height: 1.75,
     };
-    window.addEventListener('blur', clearKeys);
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) clearKeys();
-    });
+
+    const keys = {};
+    const resetKeys = () => { for (const k in keys) keys[k] = false; };
+    window.addEventListener('blur', resetKeys);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) resetKeys(); });
 
     window.addEventListener('keydown', (e) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
@@ -1038,15 +1158,19 @@
         if (e.code === 'KeyD' && e.ctrlKey) { e.preventDefault(); duplicateSelected(); }
       } else if (e.code === 'Escape') {
         switchMode('editor');
+      } else if (e.code === 'KeyE') {
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock?.();
+        } else {
+          renderer.domElement.requestPointerLock?.();
+        }
       }
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
     let isRightDragging = false;
-    const MOUSE_SENSITIVITY = 0.0038;
     renderer.domElement.addEventListener('mousedown', (e) => {
       if (mode === 'play') {
-        if (document.pointerLockElement !== renderer.domElement) renderer.domElement.requestPointerLock?.();
         if (e.button === 2) isRightDragging = true;
       }
     });
@@ -1054,96 +1178,71 @@
     window.addEventListener('mousemove', (e) => {
       if (mode !== 'play') return;
       if (document.pointerLockElement === renderer.domElement || isRightDragging) {
-        player.yaw -= e.movementX * MOUSE_SENSITIVITY;
-        player.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, player.pitch - e.movementY * MOUSE_SENSITIVITY));
+        player.yaw -= e.movementX * 0.0038;
+        player.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, player.pitch - e.movementY * 0.0038));
       }
     });
     renderer.domElement.addEventListener('contextmenu', (e) => { if (mode === 'play') e.preventDefault(); });
-    document.addEventListener('pointerlockchange', () => {
-      if (mode === 'play' && document.pointerLockElement !== renderer.domElement) switchMode('editor');
-    });
 
     function switchMode(newMode) {
       mode = newMode;
+      resetKeys();
       const isPlay = mode === 'play';
-      clearKeys();
-      isRightDragging = false;
-      ['top-toolbar', 'left-panel', 'right-panel', 'editor-tools', 'scene-actions', 'editor-hint', 'btn-play'].forEach((id) => {
-        document.getElementById(id).classList.toggle('hidden', isPlay);
-      });
-      document.getElementById('btn-editor').classList.add('hidden');
-      document.getElementById('play-hud').classList.add('hidden');
-      document.getElementById('game-message-box').classList.add('hidden');
+      document.getElementById('top-toolbar').classList.toggle('hidden', isPlay);
+      document.getElementById('left-panel').classList.toggle('hidden', isPlay);
+      document.getElementById('right-panel').classList.toggle('hidden', isPlay);
+      document.getElementById('editor-hint').classList.toggle('hidden', isPlay);
       toastEl.classList.add('hidden');
       clearTimeout(toastTimer);
+
       gridHelper.visible = !isPlay;
       orbitControls.enabled = !isPlay;
+
       if (isPlay) {
         transformControls.detach();
         player.pos.set(0, 0.2, 5);
         player.velY = 0;
         player.yaw = 0;
         player.pitch = 0;
-        rebuildSolidBoxes();
-        handleResize();
+        sceneObjects.forEach((en) => {
+          en.collected = false;
+          en.obj.visible = true;
+          en.doorOpen = false;
+          en.baseRotY = THREE.MathUtils.degToRad(en.data.rot[1]);
+        });
+        solidBoxesDirty = true;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        cssRenderer.setSize(window.innerWidth, window.innerHeight);
         renderer.domElement.requestPointerLock?.();
       } else {
         if (document.pointerLockElement === renderer.domElement) document.exitPointerLock?.();
-        handleResize();
+        camera.aspect = container.clientWidth / Math.max(1, container.clientHeight);
+        camera.updateProjectionMatrix();
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        cssRenderer.setSize(container.clientWidth, container.clientHeight);
         if (selectedEntry) selectEntry(selectedEntry);
       }
     }
 
     document.getElementById('btn-play').addEventListener('click', () => switchMode('play'));
-    document.getElementById('btn-editor').addEventListener('click', () => switchMode('editor'));
-    document.getElementById('btn-close-msg').addEventListener('click', () => {
-      document.getElementById('game-message-box').classList.add('hidden');
-    });
-
-    // Web-frame URL apply
-    function applySelectedFrameUrl() {
-      if (!selectedEntry || selectedEntry.data.type !== 'webframe') return;
-      let rawUrl = document.getElementById('insp-frame-url').value.trim();
-      if (rawUrl && !/^https?:\/\//i.test(rawUrl)) rawUrl = 'https://' + rawUrl;
-      selectedEntry.data.url = rawUrl;
-      if (selectedEntry.cssObj && selectedEntry.cssObj.userData.iframe) {
-        selectedEntry.cssObj.userData.iframe.src = rawUrl || 'about:blank';
-      }
-      showToast('Ссылка фрейма обновлена');
-    }
-    document.getElementById('btn-apply-frame-url').addEventListener('click', applySelectedFrameUrl);
-    document.getElementById('insp-frame-url').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') applySelectedFrameUrl();
-    });
 
     const tmpBox = new THREE.Box3();
-    let cachedSolidBoxes = [];
-    const playerBox = new THREE.Box3();
-    const minVec = new THREE.Vector3();
-    const maxVec = new THREE.Vector3();
-
-    function deleteSelected() {
-      if (!selectedEntry) return;
-      transformControls.detach();
-      scene.remove(selectedEntry.obj);
-      if (selectedEntry.cssObj) cssScene.remove(selectedEntry.cssObj);
-      sceneObjects = sceneObjects.filter((e) => e.id !== selectedEntry.id);
-      selectEntry(null);
-      updateObjCount();
-      showToast('Объект удалён');
-    }
-
-    function rebuildSolidBoxes() {
+    function getSolidBoxes() {
+      if (!solidBoxesDirty) return cachedSolidBoxes;
       cachedSolidBoxes = [];
       for (const en of sceneObjects) {
         if (!en.data.solid || en.collected || !en.obj.visible) continue;
         en.obj.traverse((child) => {
           if (child.isMesh) {
             tmpBox.setFromObject(child);
-            cachedSolidBoxes.push({ entry: en, box: tmpBox.clone() });
+            cachedSolidBoxes.push(tmpBox.clone());
           }
         });
       }
+      solidBoxesDirty = false;
+      return cachedSolidBoxes;
     }
 
     let hoveredInteractive = null;
@@ -1152,53 +1251,48 @@
       const en = hoveredInteractive;
       if (en.data.action === 'door') {
         en.doorOpen = !en.doorOpen;
+        solidBoxesDirty = true;
       } else if (en.data.action === 'collect') {
         en.collected = true;
         en.obj.visible = false;
-        collectedCount++;
-        document.getElementById('score-counter').textContent = String(collectedCount);
-        rebuildSolidBoxes();
-      } else if (en.data.action === 'message') {
-        const box = document.getElementById('game-message-box');
-        document.getElementById('game-message-title').textContent = en.data.name || 'Сообщение';
-        document.getElementById('game-message-text').textContent = en.data.message || 'Вы взаимодействовали с объектом!';
-        box.classList.remove('hidden');
+        solidBoxesDirty = true;
       }
     }
 
     function updatePlayMode(dt) {
-      let doorsMoved = false;
       for (const en of sceneObjects) {
         if (en.data.type === 'door' || en.data.action === 'door') {
           const targetY = en.baseRotY + (en.doorOpen ? Math.PI * 0.52 : 0);
-          const diff = targetY - en.obj.rotation.y;
-          if (Math.abs(diff) > 0.001) {
-            en.obj.rotation.y += diff * Math.min(1, dt * 8);
-            doorsMoved = true;
+          if (Math.abs(targetY - en.obj.rotation.y) > 0.001) {
+            en.obj.rotation.y += (targetY - en.obj.rotation.y) * Math.min(1, dt * 8);
+            solidBoxesDirty = true;
           }
         }
       }
-      if (doorsMoved) rebuildSolidBoxes();
 
       const move = new THREE.Vector3();
       if (keys['KeyW'] || keys['ArrowUp']) move.z -= 1;
       if (keys['KeyS'] || keys['ArrowDown']) move.z += 1;
       if (keys['KeyA'] || keys['ArrowLeft']) move.x -= 1;
       if (keys['KeyD'] || keys['ArrowRight']) move.x += 1;
+
       const speed = (keys['ShiftLeft'] || keys['ShiftRight']) ? 9.5 : 5.5;
       if (move.lengthSq() > 0) move.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), player.yaw);
 
+      const solidBoxes = getSolidBoxes();
       const nextX = player.pos.x + move.x * speed * dt;
-      minVec.set(nextX - player.radius, player.pos.y + 0.35, player.pos.z - player.radius);
-      maxVec.set(nextX + player.radius, player.pos.y + player.height, player.pos.z + player.radius);
-      playerBox.set(minVec, maxVec);
-      if (!cachedSolidBoxes.some((b) => b.box.intersectsBox(playerBox))) player.pos.x = nextX;
+      const boxX = new THREE.Box3(
+        new THREE.Vector3(nextX - player.radius, player.pos.y + 0.35, player.pos.z - player.radius),
+        new THREE.Vector3(nextX + player.radius, player.pos.y + player.height, player.pos.z + player.radius)
+      );
+      if (!solidBoxes.some((b) => b.intersectsBox(boxX))) player.pos.x = nextX;
 
       const nextZ = player.pos.z + move.z * speed * dt;
-      minVec.set(player.pos.x - player.radius, player.pos.y + 0.35, nextZ - player.radius);
-      maxVec.set(player.pos.x + player.radius, player.pos.y + player.height, nextZ + player.radius);
-      playerBox.set(minVec, maxVec);
-      if (!cachedSolidBoxes.some((b) => b.box.intersectsBox(playerBox))) player.pos.z = nextZ;
+      const boxZ = new THREE.Box3(
+        new THREE.Vector3(player.pos.x - player.radius, player.pos.y + 0.35, nextZ - player.radius),
+        new THREE.Vector3(player.pos.x + player.radius, player.pos.y + player.height, nextZ + player.radius)
+      );
+      if (!solidBoxes.some((b) => b.intersectsBox(boxZ))) player.pos.z = nextZ;
 
       if (keys['Space'] && player.grounded) {
         player.velY = 8.2;
@@ -1208,18 +1302,21 @@
       player.pos.y += player.velY * dt;
       player.grounded = false;
 
-      minVec.set(player.pos.x - player.radius * 0.8, player.pos.y, player.pos.z - player.radius * 0.8);
-      maxVec.set(player.pos.x + player.radius * 0.8, player.pos.y + 0.5, player.pos.z + player.radius * 0.8);
-      playerBox.set(minVec, maxVec);
-      for (const b of cachedSolidBoxes) {
-        if (playerBox.intersectsBox(b.box) && player.velY <= 0 && b.box.max.y <= player.pos.y + 0.65) {
-          player.pos.y = b.box.max.y;
+      const footBox = new THREE.Box3(
+        new THREE.Vector3(player.pos.x - player.radius * 0.8, player.pos.y, player.pos.z - player.radius * 0.8),
+        new THREE.Vector3(player.pos.x + player.radius * 0.8, player.pos.y + 0.5, player.pos.z + player.radius * 0.8)
+      );
+      for (const b of solidBoxes) {
+        if (footBox.intersectsBox(b) && player.velY <= 0 && b.max.y <= player.pos.y + 0.65) {
+          player.pos.y = b.max.y;
           player.velY = 0;
           player.grounded = true;
         }
       }
       if (player.pos.y < 0) {
-        player.pos.y = 0; player.velY = 0; player.grounded = true;
+        player.pos.y = 0;
+        player.velY = 0;
+        player.grounded = true;
       }
 
       camera.position.set(player.pos.x, player.pos.y + player.eyeHeight, player.pos.z);
@@ -1229,15 +1326,11 @@
       camera.rotation.z = 0;
 
       raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-      const targets = sceneObjects.filter((e) => e.data.interactive && !e.collected && e.obj.visible).map((e) => e.obj);
+      const targets = sceneObjects.filter((en) => en.data.interactive && !en.collected && en.obj.visible).map((en) => en.obj);
       const hits = raycaster.intersectObjects(targets, true);
       hoveredInteractive = hits.length > 0 && hits[0].distance < 10
-        ? sceneObjects.find((e) => e.id === hits[0].object.userData.entryId)
+        ? sceneObjects.find((en) => en.id === hits[0].object.userData.entryId)
         : null;
-
-      // In Play Mode keep all prompts and HUD hints completely hidden
-      const promptEl = document.getElementById('interact-prompt');
-      if (promptEl) promptEl.classList.add('hidden');
     }
 
     function loadStarterScene() {
@@ -1247,41 +1340,35 @@
       addObjectOfType('window', { name: 'Стена с окном', pos: [-6, 0, -2], color: '#cbd5e1', holeW: 2.4, holeH: 1.6, holeX: 0 });
       addObjectOfType('ramp', { name: 'Рампа', pos: [5.5, 0, 1], color: '#64748b' });
       addObjectOfType('cylinder', { name: 'Колонна', pos: [4.2, 2, -2], color: '#94a3b8' });
-      addObjectOfType('item', {
-        name: 'Волшебный ящик', pos: [0, 0.4, -5.5], color: '#a855f7',
-        interactive: true, action: 'message',
-        message: 'Отлично! Ты прошёл через дверной проём и взаимодействовал с объектом!'
-      });
+      addObjectOfType('item', { name: 'Волшебный ящик', pos: [0, 0.4, -5.5], color: '#a855f7', interactive: true, action: 'message' });
       addObjectOfType('light', { name: 'Лампа', pos: [0, 4.5, -4], color: '#fde68a' });
       selectEntry(null);
     }
 
-    function handleResize() {
-      const w = mode === 'play' ? window.innerWidth : Math.max(1, container.clientWidth);
-      const h = mode === 'play' ? window.innerHeight : Math.max(1, container.clientHeight);
+    window.addEventListener('resize', () => {
+      const w = mode === 'play' ? window.innerWidth : container.clientWidth;
+      const h = Math.max(1, mode === 'play' ? window.innerHeight : container.clientHeight);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       cssRenderer.setSize(w, h);
-    }
-    window.addEventListener('resize', handleResize);
+    });
 
     const clock = new THREE.Clock();
     function animate() {
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
-      if (mode === 'editor') orbitControls.update();
-      else updatePlayMode(dt);
-      sceneObjects.forEach((en) => { if (en.cssObj) syncCssFrameTransform(en); });
+      if (mode === 'editor') {
+        orbitControls.update();
+      } else {
+        updatePlayMode(dt);
+      }
       renderer.render(scene, camera);
       cssRenderer.render(cssScene, camera);
     }
 
-    window.onload = () => {
-      loadStarterScene();
-      handleResize();
-      animate();
-    };
+    loadStarterScene();
+    animate();
   </script>
 </body>
 </html>
